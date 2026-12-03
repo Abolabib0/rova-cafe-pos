@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Rova Cafe - نظام الكاشير</title>
+  <link rel="manifest" href="/manifest.json" />
+  <meta name="theme-color" content="#f59e0b" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Cairo', sans-serif; background-color: #0f172a; color: #f8fafc; }
+    .tab-active { background-color: #f59e0b; color: #0f172a; font-weight: 700; }
+    /* تنسيق الطباعة لريسيت حراري 80mm */
+    #receipt-print { display: none; }
+    @media print {
+      body * { visibility: hidden; }
+      #receipt-print, #receipt-print * { visibility: visible; }
+      #receipt-print {
+        display: block !important;
+        position: absolute;
+        left: 0; top: 0; width: 80mm;
+        background: #fff; color: #000;
+        padding: 10px; font-size: 12px;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- شاشة تسجيل الدخول -->
+  <div id="login-screen" class="fixed inset-0 bg-slate-950 flex items-center justify-center z-50 p-4">
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-8 w-full max-w-md shadow-2xl">
+      <div class="text-center mb-6">
+        <h1 class="text-3xl font-extrabold text-amber-400">☕ Rova Cafe</h1>
+        <p class="text-slate-400 text-sm mt-1">سجّل الدخول للمتابعة</p>
+      </div>
+      <form id="login-form" class="space-y-4">
+        <div>
+          <label class="block text-sm text-slate-300 mb-1">اسم المستخدم</label>
+          <input type="text" id="login-username" required placeholder="admin أو cashier"
+            class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-amber-400" />
+        </div>
+        <div>
+          <label class="block text-sm text-slate-300 mb-1">كلمة السر</label>
+          <input type="password" id="login-password" required placeholder="••••••••"
+            class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-amber-400" />
+        </div>
+        <p id="login-error" class="text-red-400 text-sm hidden"></p>
+        <button type="submit"
+          class="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold py-3 rounded-xl transition">
+          دخول
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- الواجهة الرئيسية -->
+  <div id="app-screen" class="hidden flex-1 flex flex-col">
+    <!-- الشريط العلوي -->
+    <header class="bg-slate-900 border-b border-slate-800 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <span class="text-xl font-extrabold text-amber-400">☕ Rova Cafe</span>
+        <span id="user-badge" class="text-xs bg-slate-800 border border-slate-700 px-3 py-1 rounded-full text-slate-300"></span>
+      </div>
+      <nav id="nav-tabs" class="flex flex-wrap gap-2">
+        <button data-tab="tables" class="nav-btn px-4 py-2 rounded-xl text-sm bg-slate-800 hover:bg-slate-700">الترابيزات</button>
+        <button data-tab="pos" class="nav-btn px-4 py-2 rounded-xl text-sm bg-slate-800 hover:bg-slate-700">الكاشير</button>
+        <button data-tab="orders" class="nav-btn px-4 py-2 rounded-xl text-sm bg-slate-800 hover:bg-slate-700">الفواتير</button>
+        <button data-tab="inventory" class="nav-btn admin-only hidden px-4 py-2 rounded-xl text-sm bg-slate-800 hover:bg-slate-700">المخزون</button>
+        <button data-tab="menu" class="nav-btn admin-only hidden px-4 py-2 rounded-xl text-sm bg-slate-800 hover:bg-slate-700">المنيو والمقادير</button>
+        <button data-tab="reports" class="nav-btn admin-only hidden px-4 py-2 rounded-xl text-sm bg-slate-800 hover:bg-slate-700">الأرباح والمصروفات</button>
+        <button data-tab="settings" class="nav-btn admin-only hidden px-4 py-2 rounded-xl text-sm bg-slate-800 hover:bg-slate-700">الإعدادات</button>
+      </nav>
+      <button id="logout-btn" class="bg-red-500/20 hover:bg-red-500/30 text-red-400 px-4 py-2 rounded-xl text-sm font-bold">
+        خروج
+      </button>
+    </header>
+
+    <!-- المحتوى -->
+    <main class="flex-1 p-4 max-w-[1600px] w-full mx-auto">
+
+      <!-- 1. الترابيزات -->
+      <section id="tab-tables" class="tab-section hidden space-y-4">
+        <div class="flex flex-wrap justify-between items-center gap-3">
+          <h2 class="text-xl font-bold">إدارة الترابيزات</h2>
+          <div class="flex gap-2">
+            <button onclick="openTakeaway()" class="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold px-4 py-2 rounded-xl text-sm">
+              + طلب تيك أواي
+            </button>
+            <div class="admin-only hidden flex gap-2">
+              <input id="new-table-name" type="text" placeholder="اسم الترابيزة (مثلاً: ترابيزة 1)"
+                class="bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm" />
+              <button onclick="addTable()" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold px-4 py-2 rounded-xl text-sm">
+                إضافة ترابيزة
+              </button>
+            </div>
+          </div>
+        </div>
+        <div id="tables-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4"></div>
+      </section>
+
+      <!-- 2. الكاشير (POS) -->
+      <section id="tab-pos" class="tab-section hidden grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <!-- الأصناف -->
+        <div class="lg:col-span-9 bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-4">
+          <div class="space-y-3">
+            <input id="pos-search" type="text" placeholder="ابحث عن صنف..." oninput="renderPOSProducts()"
+              class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-2 text-sm" />
+            <div id="pos-categories" class="flex flex-nowrap items-center gap-1 w-full"></div>
+          </div>
+          <div id="pos-products" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 max-h-[65vh] overflow-y-auto"></div>
+        </div>
+
+        <!-- السلة والفاتورة -->
+        <div class="lg:col-span-3 bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-col justify-between">
+          <div>
+            <div class="flex justify-between items-center border-b border-slate-800 pb-3 mb-3">
+              <h3 id="cart-title" class="font-bold text-amber-400 text-lg">طلب تيك أواي</h3>
+              <button onclick="clearCart()" class="text-xs text-red-400 hover:underline">تفريغ</button>
+            </div>
+            <div id="cart-items" class="space-y-2 max-h-[38vh] overflow-y-auto mb-4"></div>
+          </div>
+
+          <div class="border-t border-slate-800 pt-3 space-y-3">
+            <div class="grid grid-cols-2 gap-2 text-sm">
+              <div>
+                <label class="text-xs text-slate-400">خصم (ج.م)</label>
+                <input id="cart-discount" type="number" value="0" min="0" oninput="updateCartTotals()"
+                  class="w-full bg-slate-800 border border-slate-700 rounded-lg px-2 py-1 mt-1" />
+              </div>
+              <div>
+                <label class="text-xs text-slate-400">خدمة (ج.م)</label>
+                <input id="cart-service" type="number" value="0" min="0" oninput="updateCartTotals()"
+                  class="w-full bg-slate-800 border border-slate-700 rounded-lg px-2 py-1 mt-1" />
+              </div>
+            </div>
+
+            <div class="text-sm space-y-1">
+              <div class="flex justify-between text-slate-400"><span>المجموع:</span><span id="cart-subtotal">0 ج.م</span></div>
+              <div class="flex justify-between text-lg font-extrabold text-amber-400"><span>الإجمالي:</span><span id="cart-total">0 ج.م</span></div>
+            </div>
+
+            <select id="cart-payment" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm">
+              <option value="cash">كاش</option>
+              <option value="instapay">إنستاباي</option>
+              <option value="visa">فيزا</option>
+            </select>
+
+            <div class="flex gap-2">
+              <button id="save-table-btn" onclick="saveTableOrder()" class="hidden flex-1 bg-blue-600 hover:bg-blue-500 text-white font-bold py-3 rounded-xl text-sm">
+                حفظ على الترابيزة
+              </button>
+              <button onclick="checkoutOrder()" class="flex-1 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold py-3 rounded-xl text-sm">
+                حساب وطباعة
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. الفواتير -->
+      <section id="tab-orders" class="tab-section hidden space-y-4">
+        <h2 class="text-xl font-bold">سجل الفواتير</h2>
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-x-auto">
+          <table class="w-full text-sm text-right">
+            <thead class="bg-slate-800 text-slate-300">
+              <tr>
+                <th class="p-3">#</th>
+                <th class="p-3">النوع</th>
+                <th class="p-3">الكاشير</th>
+                <th class="p-3">الدفع</th>
+                <th class="p-3">الإجمالي</th>
+                <th class="p-3">التاريخ</th>
+                <th class="p-3">إجراء</th>
+              </tr>
+            </thead>
+            <tbody id="orders-tbody" class="divide-y divide-slate-800"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 4. المخزون (أدمن فقط) -->
+      <section id="tab-inventory" class="tab-section hidden space-y-6">
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+          <h2 class="text-lg font-bold mb-3">إضافة خامة جديدة</h2>
+          <form id="inv-form" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-6 gap-3">
+            <input id="inv-name" required placeholder="اسم الخامة (مثلاً: بن)" class="bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm" />
+            <input id="inv-unit" required placeholder="الوحدة (جرام/مل/قطعة)" class="bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm" />
+            <input id="inv-stock" type="number" step="any" required placeholder="الرصيد الحالي" class="bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm" />
+            <input id="inv-cost" type="number" step="any" required placeholder="تكلفة الوحدة" class="bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm" />
+            <input id="inv-min" type="number" step="any" required placeholder="حد التنبيه" class="bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm" />
+            <button type="submit" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-xl px-4 py-2 text-sm">إضافة</button>
+          </form>
+        </div>
+
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-x-auto">
+          <table class="w-full text-sm text-right">
+            <thead class="bg-slate-800 text-slate-300">
+              <tr>
+                <th class="p-3">الخامة</th>
+                <th class="p-3">الرصيد</th>
+                <th class="p-3">تكلفة الوحدة</th>
+                <th class="p-3">حد التنبيه</th>
+                <th class="p-3">الحالة</th>
+                <th class="p-3">إجراءات</th>
+              </tr>
+            </thead>
+            <tbody id="inventory-tbody" class="divide-y divide-slate-800"></tbody>
+          </table>
+        </div>
+
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+          <h3 class="font-bold mb-3">آخر حركات المخزون (توريد وسحب تلقائي)</h3>
+          <div class="overflow-x-auto max-h-64 overflow-y-auto">
+            <table class="w-full text-xs text-right">
+              <thead class="bg-slate-800 text-slate-300">
+                <tr>
+                  <th class="p-2">الخامة</th>
+                  <th class="p-2">التغيير</th>
+                  <th class="p-2">السبب</th>
+                  <th class="p-2">الوقت</th>
+                </tr>
+              </thead>
+              <tbody id="inv-logs-tbody" class="divide-y divide-slate-800"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. المنيو والمقادير (أدمن فقط) -->
+      <section id="tab-menu" class="tab-section hidden space-y-6">
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-4">
+          <h2 class="text-lg font-bold">إضافة صنف جديد وربطه بالمخزون (BOM)</h2>
+          <form id="prod-form" class="space-y-4">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <input id="prod-name" required placeholder="اسم الصنف (مثلاً: قهوة فرنساوي)" class="bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm" />
+              <input id="prod-cat" required placeholder="القسم (مثلاً: مشروبات ساخنة)" class="bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm" />
+              <input id="prod-price" type="number" step="any" required placeholder="سعر البيع (ج.م)" class="bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm" />
+            </div>
+
+            <div class="bg-slate-950/60 border border-slate-800 rounded-xl p-3 space-y-2">
+              <div class="flex justify-between items-center">
+                <span class="text-sm font-bold text-amber-400">مقادير الصنف (تُخصم تلقائياً عند البيع)</span>
+                <button type="button" onclick="addRecipeRow()" class="text-xs bg-slate-800 hover:bg-slate-700 px-3 py-1 rounded-lg">+ إضافة خامة</button>
+              </div>
+              <div id="recipe-rows" class="space-y-2"></div>
+            </div>
+
+            <button type="submit" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold px-6 py-2 rounded-xl text-sm">
+              حفظ الصنف
+            </button>
+          </form>
+        </div>
+
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-x-auto">
+          <table class="w-full text-sm text-right">
+            <thead class="bg-slate-800 text-slate-300">
+              <tr>
+                <th class="p-3">الصنف</th>
+                <th class="p-3">القسم</th>
+                <th class="p-3">سعر البيع</th>
+                <th class="p-3">التكلفة</th>
+                <th class="p-3">صافي الربح</th>
+                <th class="p-3">المقادير</th>
+                <th class="p-3">إجراء</th>
+              </tr>
+            </thead>
+            <tbody id="menu-tbody" class="divide-y divide-slate-800"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 6. الأرباح والمصروفات (أدمن فقط) -->
+      <section id="tab-reports" class="tab-section hidden space-y-6">
+        <div class="grid grid-cols-2 md:grid-cols-5 gap-4">
+          <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+            <p class="text-xs text-slate-400">عدد الفواتير</p>
+            <p id="rep-orders" class="text-2xl font-extrabold mt-1">0</p>
+          </div>
+          <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+            <p class="text-xs text-slate-400">إجمالي المبيعات</p>
+            <p id="rep-revenue" class="text-2xl font-extrabold text-amber-400 mt-1">0 ج.م</p>
+          </div>
+          <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+            <p class="text-xs text-slate-400">تكلفة الخامات</p>
+            <p id="rep-cogs" class="text-2xl font-extrabold text-orange-400 mt-1">0 ج.م</p>
+          </div>
+          <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+            <p class="text-xs text-slate-400">المصروفات</p>
+            <p id="rep-expenses" class="text-2xl font-extrabold text-red-400 mt-1">0 ج.م</p>
+          </div>
+          <div class="bg-slate-900 border border-emerald-500/40 rounded-2xl p-4">
+            <p class="text-xs text-slate-400">صافي الربح</p>
+            <p id="rep-profit" class="text-2xl font-extrabold text-emerald-400 mt-1">0 ج.م</p>
+          </div>
+        </div>
+
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-4">
+          <h3 class="font-bold">المصروفات اليومية</h3>
+          <form id="exp-form" class="flex flex-wrap gap-3">
+            <input id="exp-title" required placeholder="بند المصروف (مثلاً: كهرباء، ثلج، يومية)" class="flex-1 bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm" />
+            <input id="exp-amount" type="number" step="any" required placeholder="المبلغ (ج.م)" class="w-40 bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm" />
+            <button type="submit" class="bg-red-500 hover:bg-red-400 text-white font-bold px-5 py-2 rounded-xl text-sm">إضافة مصروف</button>
+          </form>
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm text-right">
+              <thead class="bg-slate-800 text-slate-300">
+                <tr>
+                  <th class="p-2">البند</th>
+                  <th class="p-2">المبلغ</th>
+                  <th class="p-2">بواسطة</th>
+                  <th class="p-2">التاريخ</th>
+                  <th class="p-2">حذف</th>
+                </tr>
+              </thead>
+              <tbody id="expenses-tbody" class="divide-y divide-slate-800"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 7. الإعدادات (أدمن فقط) -->
+      <section id="tab-settings" class="tab-section hidden space-y-4">
+        <h2 class="text-xl font-bold">إدارة حسابات الدخول</h2>
+        <div id="users-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- قالب الريسيت للطباعة -->
+  <div id="receipt-print"></div>
+
+  <script src="app.js"></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js');
+    }
+  </script>
+</body>
+</html>
